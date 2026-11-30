@@ -1,0 +1,77 @@
+# Secrets & API Keys (NEVER COMMIT)
+apikey.txt
+*apikey*
+*.secret
+*.pem
+*.key
+*.jks
+*.keystore
+local.properties
+
+# Raw JVM crash diagnostics can include local environment and memory contents
+hs_err_pid*.log
+replay_pid*.log
+*.hprof
+rive/
+
+# Reference media & large local test assets
+*.mp4
+*.mov
+*.mkv
+model_packs_local/
+/resource/
+__pycache__/
+
+# Android / Gradle build artifacts
+*.apk
+*.aab
+.gradle/
+.kotlin/
+build/
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+output.json
+
+# OS & Editor temporary files
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.swp
+.ccgui/
+
+# Private development material is never part of the public snapshot.
+/docs/
+/test-evidence/
+/character-art/
+/resource/
+/rive/
+*.log
+*.mp4
+*.mov
+*.wav
+*.pcm
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.p12
+.env*
+.secrets/
+*credentials*.json
+**/local.properties
+/更新说明-*.md
+/开发*.md
+/模拟器*.md
+/重建*.md

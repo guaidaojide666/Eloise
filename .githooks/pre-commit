@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+repo=$(git rev-parse --show-toplevel)
+for candidate in "$repo/.gradle/scoring-venv/Scripts/python.exe" python3 python; do
+    if "$candidate" -c 'import sys' >/dev/null 2>&1; then
+        exec "$candidate" "$repo/tools/check_repository_secrets.py"
+    fi
+done
+echo 'Credential guard needs Python 3; commit blocked.' >&2
+exit 2

@@ -1,0 +1,5 @@
+AndroidX Media3 common 1.8.0
+Copyright The Android Open Source Project.
+Licensed under the Apache License, Version 2.0; see LICENSE.txt.
+Used for pitch-preserving speech tempo through SonicAudioProcessor.
+Source: https://github.com/androidx/media/tree/1.8.0/libraries/common

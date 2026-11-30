@@ -1,0 +1,17 @@
+# Preserve whitespace in upstream license notices.
+app/src/main/assets/vad/TEN-LICENSE -whitespace
+app/src/main/assets/vad/TEN-NOTICES -whitespace
+app/src/main/assets/notices/EDGE-TTS-LICENSE.txt -whitespace
+app/src/main/assets/notices/EDGE-TTS-GPL-3.0.txt -whitespace
+third_party/edge_tts/LICENSE -whitespace
+third_party/edge_tts/gpl-3.0.txt -whitespace
+app/src/main/assets/licenses/source-sans-3-OFL.txt -text -whitespace
+app/src/main/assets/prompts/conversation_preset.txt -text -whitespace
+app/src/main/assets/licenses/voxlock/*.txt -text -whitespace
+app/src/main/assets/licenses/ecdict/*.txt -text -whitespace
+app/src/main/assets/wordbooks/*.json -text -whitespace
+
+# Keep upstream legal notices verbatim.
+**/LICENSE -whitespace
+**/LICENSE.* -whitespace
+**/*-LICENSE* -whitespace

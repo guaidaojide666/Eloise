@@ -1,0 +1,35 @@
+{
+  "project": "https://github.com/skywind3000/ECDICT",
+  "revision": "39cfb9672c0906b63569e0453c2e6abfb9ab182a",
+  "sourceCsvSha256": "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc",
+  "sourceCsvBytes": 66009548,
+  "licenseSha256": "f8552dd246f61a4e064569eae6194a01c6b3d63b03bf27c6ca863593c549ed0f",
+  "outputs": {
+    "cet4": {
+      "count": 3846,
+      "bytes": 371046,
+      "sha256": "6a81ced47aaf4f4f56eb735f7556a7c659e23bbb29ed0b57716533278956df6a"
+    },
+    "cet6": {
+      "count": 5802,
+      "bytes": 541133,
+      "sha256": "b06c39666dfb61cdc2e9be5d4901443d5f66b2cfdc272883401d7d028de0c632"
+    },
+    "ielts": {
+      "count": 5038,
+      "bytes": 478517,
+      "sha256": "5e50800b53a451952fc29b6afdcf2018c71d3d2693031e5a25676ee984afe594"
+    },
+    "toefl": {
+      "count": 6970,
+      "bytes": 618714,
+      "sha256": "405234717087aadb635735e1a9d4a7a2b6d76739e41fe46c5439c9928abf7727"
+    },
+    "graduate": {
+      "count": 4801,
+      "bytes": 459162,
+      "sha256": "adad85ee98059b1f880dda0c999557f464418246ae43e3a1e31c6b02b4ddf330"
+    }
+  },
+  "filters": "lowercase single English words, internal apostrophe/hyphen allowed; Chinese translation max500; CET6 includes CET4 and CET6 tags; not official current exam syllabi"
+}

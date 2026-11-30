@@ -1,0 +1,41 @@
+{
+  "model": "vb223/whisper-base-en-phoneme-ctc",
+  "revision": "f40fccda5eda22224e910f13f27dd47ef469a990",
+  "cmudictRevision": "74790861f652b15e4ac49015a90074ad62a27690",
+  "quantization": {
+    "type": "dynamic per-channel INT8",
+    "reduceRange": true,
+    "runtime": "1.27.0"
+  },
+  "scoreScale": [
+    0,
+    2
+  ],
+  "aggregate": "mean of phoneme scores, linearly rescaled to 0-100",
+  "files": {
+    "CMUDICT-LICENSE": {
+      "sha256": "bd4ce8e44170a5f9f481310ca85c51de3c4f851a65e679b40e603b143bd3542a",
+      "size": 1754
+    },
+    "cmudict.dict": {
+      "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22",
+      "size": 3618488
+    },
+    "config.json": {
+      "sha256": "25341d3e9ca404e1f50cc757842c73263163e974a9bb4ccb752bda9cf0cc89c0",
+      "size": 1206
+    },
+    "encoder-int8.onnx": {
+      "sha256": "4ee7ee6626fed950d5ea25f0df0e6408851bbc6cda9a68eda490c401c7dc132e",
+      "size": 29274839
+    },
+    "LICENSE": {
+      "sha256": "282d869ef4f788418aabeed56951cd89d24b0c08d0e2b6c58d48effad27d2add",
+      "size": 2343
+    },
+    "regressor.json": {
+      "sha256": "69d5e6a23ea1f3abb366103201f94e35d0c31a7376f82708a62f57cd8e425589",
+      "size": 151694
+    }
+  }
+}

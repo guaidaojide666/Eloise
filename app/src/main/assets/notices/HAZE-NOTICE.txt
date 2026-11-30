@@ -1,0 +1,5 @@
+Eloise uses Haze 2.1.0 (core, Glass, and transitive Haze utilities).
+Copyright 2025, Christopher Banes and the Haze project contributors.
+Licensed under the Apache License, Version 2.0; see HAZE-LICENSE.txt.
+Source: https://github.com/chrisbanes/haze/tree/2.1.0
+Used for source-backed glass rendering. No upstream library source was modified.

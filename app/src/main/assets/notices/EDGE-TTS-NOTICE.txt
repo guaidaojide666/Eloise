@@ -1,0 +1,7 @@
+This application includes a modified protocol token component adapted from edge-tts 7.3.1.
+Copyright 2025 rany <rany@riseup.net>. Licensed under LGPL version 3.
+Upstream: https://github.com/rany2/edge-tts ; package: https://pypi.org/project/edge-tts/7.3.1/
+Modified source: app/src/main/java/com/eloise/app/core/provider/EdgeToken.kt
+Original source, licenses and rebuild information: third_party/edge_tts/ in the accompanying project source.
+The project can be rebuilt with a modified/replacement component. Reverse engineering for debugging modifications to this LGPL component is permitted.
+Python is not embedded. Microsoft provides the online speech endpoint; this application is not affiliated with Microsoft.
