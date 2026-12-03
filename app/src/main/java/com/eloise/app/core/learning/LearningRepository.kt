@@ -90,6 +90,23 @@ class LearningRepository(private val db: EloiseDatabase, context: Context,
             check(stillCurrent()){"本次练习已取消"}
         }
     }
+    suspend fun currentWords()=withContext(Dispatchers.IO){dao.getAllWords()}
+
+    /** Card and first FSRS review commit together; retries cannot create a second schedule or evidence. */
+    suspend fun learnNewWord(plan:WordbookDailyPlan,target:BookWord,rating:Int)=withContext(Dispatchers.IO){
+        plan.validated();require(target in plan.words);require(rating in 1..4)
+        db.withTransaction {
+            val id=plan.reviewId(target.word)
+            if(db.reviewDao().get(id)!=null)return@withTransaction
+            check(dao.getWord(target.word)==null){"这个词已在其他地方加入学习，已保留原来的复习进度"}
+            val timestamp=now()
+            val schedule=Fsrs5.schedule(0.0,5.0,null,timestamp,rating)
+            dao.upsertWords(listOf(target.target().copy(fsrsStability=schedule.stability,fsrsDifficulty=schedule.difficulty,
+                nextReviewEpochMs=schedule.dueAt,updatedAtEpochMs=timestamp)))
+            db.reviewDao().insertAll(listOf(WordReviewEntity(id,target.word,rating,timestamp,
+                schedule.stability,schedule.difficulty,schedule.dueAt)))
+        }
+    }
     suspend fun dueWords()=dao.getDueWords(now())
 
     /** Selecting a book is not evidence that its words were seen or spoken. */

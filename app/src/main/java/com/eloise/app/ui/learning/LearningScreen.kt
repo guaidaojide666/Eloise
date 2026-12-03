@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import com.eloise.app.ui.theme.GlassDropdownMenu as DropdownMenu
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -41,14 +44,13 @@ private fun dateLabel(time:Long) = SimpleDateFormat("MM-dd HH:mm",Locale.CHINA).
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LearningScreen(container:EloiseAppContainer,modifier:Modifier=Modifier) {
+fun LearningLibraryScreen(container:EloiseAppContainer,modifier:Modifier=Modifier,initialTab:Int=0,onClose:()->Unit) {
     var wordbooksOpen by rememberSaveable{mutableStateOf(false)}
-    var tab by rememberSaveable {mutableIntStateOf(0)}
+    var tab by rememberSaveable {mutableIntStateOf(initialTab)}
     if(wordbooksOpen){WordbookScreen(container,modifier,onReview={tab=1;wordbooksOpen=false}){wordbooksOpen=false};return}
     var daily by rememberSaveable{mutableStateOf(false)}
     if(daily){DailyPracticeScreen(container,modifier){daily=false};return}
     val repository = container.learningRepository
-    val study by container.studyTime.time.collectAsState(initial=ConversationStudyTime())
     val allWords by repository.words.collectAsState(initial=emptyList())
     val bookState by container.wordbooks.state.collectAsState()
     val words=remember(allWords,bookState){if(bookState.data.selectedId=="personal")allWords else {
@@ -71,23 +73,23 @@ fun LearningScreen(container:EloiseAppContainer,modifier:Modifier=Modifier) {
     fun perform(block:suspend()->Unit) { scope.launch {busy=true;try{block()}
         catch(c:CancellationException){throw c} catch(e:Exception){notice=e.message} finally{busy=false}} }
     Column(modifier.fillMaxSize()) {
-        TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=Color.Transparent),title={Text("学习")},actions={TextButton(onClick={daily=true},modifier=Modifier.testTag("open-daily-practice")){Text("每日练习",style=MaterialTheme.typography.labelMedium)};LearningBackupControls(container.backupManager);TextButton(onClick={if(bookState.data.selectedId=="personal")addWord=true else wordbooksOpen=true}){Text("添加单词",style=MaterialTheme.typography.labelMedium)}})
-        Row(Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=12.dp).testTag("study-time"),horizontalArrangement=Arrangement.spacedBy(24.dp)) {
-            listOf("今日对话" to study.todayMs(java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()),
-                "累计对话" to study.totalMs).forEach { (label,millis) ->
-                Column(Modifier.weight(1f)) {
-                    Text(label,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatStudyDuration(millis),style=com.eloise.app.ui.theme.EloiseNumericText)
-                }
+        var menu by remember{mutableStateOf(false)}
+        var backups by remember{mutableStateOf(false)}
+        TopAppBar(title={Text("学习记录",maxLines=1)},navigationIcon={TextButton(onClick=onClose){Text("返回")}},actions={Box{
+            IconButton(onClick={menu=true}){Icon(Icons.Default.MoreVert,"学习记录管理")}
+            DropdownMenu(menu,{menu=false}){
+                DropdownMenuItem(text={Text("添加单词")},onClick={menu=false;if(bookState.data.selectedId=="personal")addWord=true else wordbooksOpen=true})
+                DropdownMenuItem(text={Text("学习备份")},onClick={menu=false;backups=true})
             }
-        }
+            LearningBackupControls(container.backupManager,menuOpen=backups,onMenuDismiss={backups=false})
+        }})
         Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
             Text("${container.wordbooks.selectedName()} · 学习中 ${words.size}",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,maxLines=2)
             com.eloise.app.ui.theme.MessageActionButton(onClick={wordbooksOpen=true},modifier=Modifier.testTag("open-wordbooks")){Text("选择／管理词书")}
         }
-        Row(Modifier.padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        SecondaryScrollableTabRow(selectedTabIndex=tab,containerColor=Color.Transparent,edgePadding=12.dp) {
             listOf("单词本 ${words.size}","待复习 ${due.size}","收藏句 ${sentences.size}").forEachIndexed { i,label ->
-                FilterChip(selected=tab==i,onClick={tab=i;notice=null},label={Text(label)})
+                Tab(selected=tab==i,onClick={tab=i;notice=null},text={Text(label,maxLines=1,softWrap=false)})
             }
         }
         notice?.let{Text(it,Modifier.padding(12.dp),style=MaterialTheme.typography.bodySmall)}
@@ -99,7 +101,7 @@ fun LearningScreen(container:EloiseAppContainer,modifier:Modifier=Modifier) {
                         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                             Text(word.displayWord,style=MaterialTheme.typography.titleLarge)
                             Text(word.chineseMeaning.ifBlank{"尚未填写释义"})
-                            Text(if(evidence.none{it.wordLower==word.wordLower})"待学习 · 尚无使用证据"else evidenceLabel(word.highestEvidence),style=MaterialTheme.typography.labelMedium)
+                            Text(if(evidence.none{it.wordLower==word.wordLower}){if(word.fsrsStability>0)"已初学 · 尚无开口使用证据"else "待学习 · 尚无使用证据"}else evidenceLabel(word.highestEvidence),style=MaterialTheme.typography.labelMedium)
                             Text(if(word.nextReviewEpochMs<=now) "现在可复习" else "下次复习 ${dateLabel(word.nextReviewEpochMs)}",style=MaterialTheme.typography.bodySmall)
                             evidence.filter{it.wordLower==word.wordLower}.take(2).forEach { log ->
                                 Text("${evidenceLabel(log.evidenceLevel)} · ${dateLabel(log.recordedAtEpochMs)}"+
@@ -118,7 +120,7 @@ fun LearningScreen(container:EloiseAppContainer,modifier:Modifier=Modifier) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                         Text("剩余 ${due.size} 个 · FSRS-5",style=MaterialTheme.typography.labelLarge)
                         Text(word.displayWord,style=MaterialTheme.typography.headlineLarge)
-                        Text("先回想意思或试着造一句英文，再翻面自评。复习自评不会提升开口使用等级。")
+                        Text("回想意思，或试着造一句话。",style=MaterialTheme.typography.bodySmall)
                         if(!answer) Button(onClick={answer=true}){Text("显示答案")}
                         else {
                             Text(word.chineseMeaning.ifBlank{"尚无释义，可先回想你收藏它时的语境。"})

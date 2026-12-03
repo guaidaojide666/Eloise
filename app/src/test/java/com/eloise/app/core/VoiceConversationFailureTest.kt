@@ -1160,6 +1160,21 @@ class VoiceConversationFailureTest {
         realtime.stopAndJoin();assertFalse(realtime.state.value.active)
     }
 
+    @Test fun observedLocalAudioUsesFirstFrameCallbackAndKeepsOldPlaybackBoundary()=runTest {
+        val f=fixture();runCurrent();var frames=0;var owner:Long?=null
+        val job=launch{f.coordinator.playObservedLocalAudio("observed.wav",{true},{owner=it},{frames++})}
+        runCurrent();job.join();assertNotNull(owner);assertEquals(1,frames);assertEquals(1,f.player.observed)
+        val old=launch{f.coordinator.playLocalAudio("old.wav")};runCurrent();old.join()
+        assertEquals(1,f.player.observed);assertEquals(listOf("observed.wav","old.wav"),f.player.files)
+    }
+    @Test fun observedStartDoesNotPretendToBeAFrameAndStalePlaybackIsIgnored()=runTest {
+        val f=fixture();runCurrent();f.player.emitFrame=false;var frames=0;var starts=0
+        val job=launch{f.coordinator.playObservedLocalAudio("silent.wav",{true},{starts++},{frames++})}
+        runCurrent();job.join();assertEquals(1,starts);assertEquals(0,frames)
+        val stale=launch{f.coordinator.playObservedLocalAudio("stale.wav",{false},{starts++},{frames++})}
+        runCurrent();stale.join();assertEquals(listOf("silent.wav"),f.player.files);assertEquals(1,starts)
+    }
+
     private fun TestScope.fixture(
         chat: ChatProtocol = chat { emit(ChatStreamEvent.TextDelta("Hello again.")) },
         tts: TtsProtocol = StubTts(),
@@ -1244,6 +1259,11 @@ class VoiceConversationFailureTest {
         val files=mutableListOf<String>()
         var starts = 0
         var interrupts = 0
+        var observed=0
+        var emitFrame=true
+        override fun playLocalWavFileObserved(wavFile:File,generationId:Long,stillCurrent:()->Boolean,onFirstFrame:()->Unit){
+            if(stillCurrent()){observed++;files+=wavFile.path;if(emitFrame)onFirstFrame()}
+        }
         override fun startPlaybackLoop(generationId: Long, onFirstAudioFramePlayed: () -> Unit) { starts++ }
         override fun interruptAsync() { interrupts++ }
         override fun playLocalWavFile(wavFile: File, generationId: Long) {files+=wavFile.path}

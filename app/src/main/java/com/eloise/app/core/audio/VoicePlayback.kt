@@ -7,6 +7,9 @@ interface VoicePlayback {
     fun startPlaybackLoop(generationId: Long, onFirstAudioFramePlayed: () -> Unit = {})
     fun interruptAsync()
     fun playLocalWavFile(wavFile: File, generationId: Long)
+    fun playLocalWavFileObserved(wavFile:File,generationId:Long,stillCurrent:()->Boolean,onFirstFrame:()->Unit) {
+        throw UnsupportedOperationException("播放器未提供首帧通知")
+    }
     fun playLocalWavFile(wavFile: File, generationId: Long, stillCurrent: () -> Boolean) {
         if(stillCurrent())playLocalWavFile(wavFile,generationId)
     }

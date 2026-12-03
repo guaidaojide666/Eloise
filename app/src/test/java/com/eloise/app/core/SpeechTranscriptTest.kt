@@ -22,6 +22,8 @@ class SpeechTranscriptTest {
     @get:Rule val temp=TemporaryFolder()
     private class Fixture(val coordinator:VoiceConversationCoordinator) {
         var asrCalls=0;var ttsPreparations=0;var learningCalls=0;var validations=0
+        var transcript = "No no I mean thousand you miss home"
+        var holdReply = false
         var failValidation=false
         val requests=mutableListOf<ChatStreamRequest>();val scores=mutableListOf<Pair<File,String>>();val discarded=mutableListOf<File>()
     }
@@ -34,9 +36,14 @@ class SpeechTranscriptTest {
             override suspend fun synthesizeCachedWav(text:String,voiceId:String,speed:Float)=error("Unused")
         }
         val c=VoiceConversationCoordinator(backgroundScope,object:ChatProtocol{
-            override fun streamChat(request:ChatStreamRequest)=flow{f.requests+=request;emit(ChatStreamEvent.TextDelta("Take your time."));emit(ChatStreamEvent.Completed(null))}
+            override fun streamChat(request:ChatStreamRequest)=flow{
+                f.requests+=request
+                emit(ChatStreamEvent.TextDelta("Take your time."))
+                if (f.holdReply) awaitCancellation()
+                emit(ChatStreamEvent.Completed(null))
+            }
             override suspend fun completeJson(model:String,systemPrompt:String,userPrompt:String,temperature:Double,maxTokens:Int)=error("Unused")
-        },object:AsrProtocol{override suspend fun transcribeWavFile(audioWavFile:File):AsrTranscription{f.asrCalls++;return AsrTranscription(null,"No no I mean thousand you miss home",null)}},
+        },object:AsrProtocol{override suspend fun transcribeWavFile(audioWavFile:File):AsrTranscription{f.asrCalls++;return AsrTranscription(null,f.transcript,null)}},
             tts,BoundedAudioQueue(),object:VoicePlayback{
                 override fun startPlaybackLoop(generationId:Long,onFirstAudioFramePlayed:()->Unit){}
                 override fun interruptAsync(){}
@@ -54,6 +61,65 @@ class SpeechTranscriptTest {
         f=Fixture(c);return f
     }
     private fun enable(f:Fixture)=f.coordinator.updatePracticeSettings(SessionPracticeSettings(confirmVoiceBeforeSend=true))
+
+    @Test fun spokenClarificationUsesLatestWordsAndOnlyAppliesToThatTurn() = runTest {
+        for (teaching in listOf(false, true)) {
+            val f = fixture()
+            f.coordinator.updatePracticeSettings(SessionPracticeSettings(teachingMode = teaching, streamReplies = !teaching))
+            f.coordinator.submitRecordedTurn(temp.newFile())
+            runCurrent()
+            val original = f.coordinator.uiState.value.bubbles.first { it.role == ChatRole.USER }
+            assertFalse(f.requests.single().messages.first().content.contains(ConversationalSpeech.CLARIFICATION))
+            f.transcript = "No, no, I meant, doesn't you miss home?"
+            f.coordinator.submitRecordedTurn(temp.newFile())
+            runCurrent()
+            val request = f.requests.last()
+            assertEquals(!teaching, request.streaming)
+            val system = request.messages.first().content
+            assertTrue(system.contains(ConversationalSpeech.CLARIFICATION))
+            assertEquals(teaching, system.contains(TeachingMode.INSTRUCTIONS))
+            assertEquals(f.transcript, request.messages.last().content)
+            assertEquals(original, f.coordinator.uiState.value.bubbles.first { it.id == original.id })
+            assertEquals(2, f.asrCalls)
+            assertEquals(2, f.learningCalls)
+            f.coordinator.submitTextTurn("What do you miss the most?")
+            runCurrent()
+            assertFalse(f.requests.last().messages.first().content.contains(ConversationalSpeech.CLARIFICATION))
+        }
+    }
+
+    @Test fun clarificationCuesAllowSpeechPunctuationWithoutMatchingOrdinaryReplies() {
+        for (text in listOf("NO NO I MEAN DOESN'T YOU MISS HOME", "No—I said Tuesday.", "You misheard me.", "不是，我是说我想家了。")) {
+            assertTrue(text, ConversationalSpeech.opensWithClarification(text))
+        }
+        for (text in listOf("No, I like it.", "I mean well.", "He said you misheard me.", "I said that yesterday.")) {
+            assertFalse(text, ConversationalSpeech.opensWithClarification(text))
+        }
+    }
+
+    @Test fun interruptingReplyReleasesRealtimeWaitAndAcceptsAnotherUtterance() = runTest {
+        val f = fixture()
+        val chat = f.coordinator
+        f.holdReply = true
+        val before = chat.uiState.value
+        chat.submitRecordedTurn(temp.newFile())
+        val waiting = async { awaitVoiceReply(chat.uiState, before.bubbles.size, before.discardedRecordingRevision) {} }
+        runCurrent()
+        val first = chat.uiState.value.bubbles.last()
+        assertTrue(first.isStreaming)
+        chat.interruptReply(first.id)
+        runCurrent()
+        assertTrue(waiting.await())
+        assertTrue(chat.uiState.value.bubbles.last().replyInterrupted)
+        f.transcript = "No, I meant do you miss home?"
+        chat.submitRecordedTurn(temp.newFile())
+        runCurrent()
+        chat.interruptReply(first.id)
+        assertTrue(chat.uiState.value.bubbles.last().isStreaming)
+        assertEquals(before.sessionId, chat.uiState.value.sessionId)
+        assertTrue(f.requests.last().messages.first().content.contains(ConversationalSpeech.CLARIFICATION))
+        chat.interruptActiveTurn()
+    }
 
     @Test fun confirmationWaitsWithoutChatTtsLearningOrScoringAndUsesOneAsrAfterEditing()=runTest {
         val f=fixture();enable(f);val wav=temp.newFile();f.coordinator.submitRecordedTurn(wav);runCurrent()

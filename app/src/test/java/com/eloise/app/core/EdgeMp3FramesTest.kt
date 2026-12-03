@@ -1,13 +1,12 @@
 package com.eloise.app.core
 
 import com.eloise.app.core.provider.EdgeMp3Frames
-import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 
 class EdgeMp3FramesTest {
     private fun frame(padding:Boolean=false)=byteArrayOf(255.toByte(),243.toByte(),if(padding)102 else 100,196.toByte())+ByteArray(if(padding)141 else 140)
-    private fun fixture()=listOf(File("src/androidTest/assets/edge-stream-fixture.mp3"),File("app/src/androidTest/assets/edge-stream-fixture.mp3")).first{it.isFile}.readBytes()
+    private fun fixture() = requireNotNull(javaClass.getResourceAsStream("/edge-stream-fixture.mp3")).use { it.readBytes() }
     @Test fun realMp3SurvivesOneByteNetworkFragmentationWithoutChangingAnyFrame() {
         val input=fixture();val parser=EdgeMp3Frames();val frames=input.flatMap{parser.append(byteArrayOf(it))};parser.finish()
         assertEquals(490,frames.size);assertTrue(frames.all{it.size==144})

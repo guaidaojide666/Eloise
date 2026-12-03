@@ -326,6 +326,15 @@ class VoiceConversationCoordinator(
         }
     }
 
+    suspend fun interruptReply(replyId: String) {
+        // A delayed tap on the previous reply must never cancel recognition of the next one.
+        val state = _uiState.value
+        val reply = state.bubbles.lastOrNull() ?: return
+        if (reply.id != replyId || reply.role != ChatRole.ASSISTANT ||
+            (!reply.isStreaming && state.activeStatusText != null)) return
+        interruptActiveTurn("yield_to_speaker")
+    }
+
     suspend fun interruptActiveTurn(reason: String = "user_stopped") {
         cancelContextSummary()
         discardVoiceDraft()
@@ -608,14 +617,22 @@ class VoiceConversationCoordinator(
         }
     }
 
-    suspend fun playLocalAudio(path:String,stillCurrent:()->Boolean={true},onStarted:(Long)->Unit={}) {
+    suspend fun playLocalAudio(path:String,stillCurrent:()->Boolean={true},onStarted:(Long)->Unit={}) =
+        startLocalAudio(path,stillCurrent,onStarted,null)
+
+    suspend fun playObservedLocalAudio(path:String,stillCurrent:()->Boolean,onStarted:(Long)->Unit,onFirstFrame:()->Unit) =
+        startLocalAudio(path,stillCurrent,onStarted,onFirstFrame)
+
+    private suspend fun startLocalAudio(path:String,stillCurrent:()->Boolean,onStarted:(Long)->Unit,onFirstFrame:(()->Unit)?) {
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         if(!stillCurrent())return
         val handle=turnLifecycle.startNewTurn("replay_user_audio")
         onStarted(handle.generationId)
         kotlinx.coroutines.withContext(ioDispatcher){
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            voicePlayer.playLocalWavFile(File(path),handle.generationId){stillCurrent() && handle.isCurrent()}
+            val valid={stillCurrent() && handle.isCurrent()}
+            if(onFirstFrame==null)voicePlayer.playLocalWavFile(File(path),handle.generationId,valid)
+            else voicePlayer.playLocalWavFileObserved(File(path),handle.generationId,valid,onFirstFrame)
         }
     }
 
@@ -671,7 +688,10 @@ class VoiceConversationCoordinator(
         val teaching=teachingMode && guidance==null && !_uiState.value.isLessonSession
         check(guidance?.canAccept!=false){"本课已结束，请查看结算"}
         val previous=_uiState.value
-        val steeringTurn=if(guidance==null && !teaching && recordLearning)wordSteering?.open(SteeringRequest(previous.sessionId,handle.turnId,
+        val clarifying = guidance == null && !previous.isLessonSession && teachingModeAllowed &&
+            (correctionSource != null || (ConversationalSpeech.opensWithClarification(userText) &&
+                previous.bubbles.any { it.role == ChatRole.USER }))
+        val steeringTurn=if(guidance==null && !teaching && !clarifying && recordLearning)wordSteering?.open(SteeringRequest(previous.sessionId,handle.turnId,
             previous.bubbles.filter{it.role==ChatRole.USER}.takeLast(2).map{it.text}+userText,
             previous.bubbles.filter{it.role==ChatRole.ASSISTANT}.takeLast(4).associate{it.id to it.text},handle::isCurrent)) ?: SteeringTurn() else SteeringTurn()
         if(guidance!=null)onLessonTurn(_uiState.value.sessionId,userBubbleId,userText,userAudioPath!=null,assisted,userAudioPath)
@@ -717,12 +737,12 @@ class VoiceConversationCoordinator(
         val memory=if(guidance!=null)MemoryContext() else try{memoryProvider()}
             catch(cancelled:CancellationException){throw cancelled}
             catch(error:Exception){memoryNotice="本轮未能读取长期记忆，聊天仍可继续";MemoryContext()}
-        val steering=try{if(teaching)SteeringHint() else wordSteering?.prepare(steeringTurn) ?: SteeringHint()}
+        val steering=try{wordSteering?.prepare(steeringTurn) ?: SteeringHint()}
             catch(cancelled:CancellationException){throw cancelled}
             catch(error:Exception){SteeringHint()}
         if(!handle.isCurrent())return@coroutineScope
         _uiState.update{if(handle.isCurrent())it.copy(memoryCount=memory.count,memoryNotice=memoryNotice,wordSteeringCandidate=steering.word) else it}
-        val history = buildRecentMessages(prefs,guidance,memory,steering,teaching)
+        val history = buildRecentMessages(prefs,guidance,memory,steering,teaching,clarifying)
         if(!handle.isCurrent())return@coroutineScope
 
         val tokenBridge = Channel<ChatStreamEvent>(Channel.BUFFERED)
@@ -868,7 +888,7 @@ class VoiceConversationCoordinator(
         }
     }
 
-    private fun buildRecentMessages(prefs: CommunicationPreferences,guidance:LessonGuidance?,memory:MemoryContext,steering:SteeringHint,teaching:Boolean): List<ChatMessage> {
+    private fun buildRecentMessages(prefs: CommunicationPreferences,guidance:LessonGuidance?,memory:MemoryContext,steering:SteeringHint,teaching:Boolean,clarifying:Boolean): List<ChatMessage> {
         val systemInstructions = buildString {
             appendLine("You are ${companionNameProvider()}, a warm, natural spoken-English conversation partner.")
             if(guidance==null && companionSettingProvider().isNotBlank()) {
@@ -903,7 +923,7 @@ class VoiceConversationCoordinator(
             if (prefs.conciseReplies) {
                 appendLine("CRITICAL PREFERENCE: Keep every reply concise (at most 1 to 2 short sentences).")
             } else {
-                appendLine(if(guidance==null && !teaching)"Keep replies brief and spoken-friendly (1 to 2 short sentences)." else "Keep replies brief and spoken-friendly (2 to 3 sentences).")
+                appendLine(if(guidance==null && !teaching)"Default to one or two short spoken sentences. Give more detail when the speaker asks for it." else "Keep replies brief and spoken-friendly (2 to 3 sentences).")
             }
             if (prefs.noTrailingQuestions) {
                 appendLine("CRITICAL PREFERENCE: NEVER ask questions or end your reply with a question mark. Share reactions or thoughts instead of interrogating the user.")
@@ -915,6 +935,7 @@ class VoiceConversationCoordinator(
                 appendLine("User custom requirement: ${prefs.customInstruction}")
             }
             if(teaching)appendLine(TeachingMode.INSTRUCTIONS)
+            if(clarifying)appendLine(ConversationalSpeech.CLARIFICATION)
         }
 
         val state=_uiState.value

@@ -193,7 +193,9 @@ fun FreeChatScreen(
         permissionMessage = if(!granted) "需要麦克风权限才能发送语音。" else if(!realtimeMode) "请再次按住说话。" else null
     }
     val messages = session.bubbles.filter { it.text.isNotBlank() || it.isStreaming }
-    fun stop() { container.realtimeChat.stop(); scope.launch { container.voiceCoordinator.interruptActiveTurn("manual_stop") } }
+    val lastReply = session.bubbles.lastOrNull()?.takeIf { it.role == ChatRole.ASSISTANT }
+    val canInterruptReply = lastReply != null && (lastReply.isStreaming || playbackBusy)
+    val showInterrupt = if (realtime.active) canInterruptReply && !recording else playbackBusy || session.activeStatusText != null
     fun openPractice(mode: PracticeDialogMode) {
         menu=false; realtimeMode=false
         scope.launch { container.realtimeChat.stopAndJoin(); container.voiceCoordinator.interruptActiveTurn("practice_opened"); practice=mode }
@@ -219,8 +221,16 @@ fun FreeChatScreen(
                 if(!immersive) status?.let { Text(it,style=MaterialTheme.typography.labelSmall) }
             }
             if(!immersive) {
-            if(speaking || session.activeStatusText!=null || realtime.active) {
-                IconButton(onClick={stop()},modifier=Modifier.testTag("chat-interrupt")) { Icon(Icons.Default.Stop,contentDescription="打断") }
+            if (showInterrupt) {
+                IconButton(onClick={
+                    scope.launch {
+                        if (realtime.active) {
+                            lastReply?.let { container.voiceCoordinator.interruptReply(it.id) }
+                        } else container.voiceCoordinator.interruptActiveTurn("manual_stop")
+                    }
+                },modifier=Modifier.testTag("chat-interrupt")) {
+                    Icon(Icons.Default.Stop,contentDescription=if(realtime.active) "打断回复，继续收音" else "打断")
+                }
             }
             if(!lessonMode) {
                 ChatModeButton("chat-noise-toggle","降噪模式",Icons.Default.NoiseAware,config.noiseReductionEnabled,
@@ -342,7 +352,7 @@ fun FreeChatScreen(
                             }
                         })
                     },contentAlignment=Alignment.Center) {
-                        Text(if(session.isRestoring || session.isUpdatingHistory || backup.busy) "正在处理" else if(session.restorationFailed) "请开始新对话" else if(!inputEnabled) "正在结算" else if(recording) "松开发送" else "按住说话",style=MaterialTheme.typography.titleMedium)
+                        Text(if(session.isRestoring || session.isUpdatingHistory || backup.busy) "正在处理" else if(session.restorationFailed) "请开始新对话" else if(!inputEnabled) "正在结算" else if(recording) "松开发送" else if(!lessonMode && canInterruptReply) "按住插话" else "按住说话",style=MaterialTheme.typography.titleMedium)
                     }
                 }
                 if(!textMode) Icon(Icons.Outlined.Mic,contentDescription=null,modifier=Modifier.padding(horizontal=16.dp).size(21.dp))

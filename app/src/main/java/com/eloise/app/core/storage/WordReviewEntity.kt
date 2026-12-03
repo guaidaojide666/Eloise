@@ -14,6 +14,8 @@ interface WordReviewDao {
     fun observeAll(): kotlinx.coroutines.flow.Flow<List<WordReviewEntity>>
     @Query("SELECT * FROM word_reviews ORDER BY reviewedAtEpochMs DESC")
     suspend fun getAll(): List<WordReviewEntity>
+    @Query("SELECT * FROM word_reviews WHERE reviewId = :id LIMIT 1")
+    suspend fun get(id: String): WordReviewEntity?
     @Query("SELECT MAX(reviewedAtEpochMs) FROM word_reviews WHERE wordLower = :word")
     suspend fun lastReview(word: String): Long?
     @Insert(onConflict = OnConflictStrategy.REPLACE)

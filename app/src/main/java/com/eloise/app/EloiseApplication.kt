@@ -146,6 +146,8 @@ class EloiseAppContainer(private val application: Application) {
     val learningRepository = com.eloise.app.core.learning.LearningRepository(database, application)
     val wordbooks=com.eloise.app.core.learning.WordbookRepository(File(application.filesDir,"wordbooks"),
         {path->application.assets.open(path).bufferedReader().use{it.readText()}})
+    val wordbookBrowsing=com.eloise.app.core.learning.WordbookBrowseStore(File(application.filesDir,"wordbooks"))
+    val wordDictionary=com.eloise.app.core.learning.BundledWordDictionary(readAsset={path->application.assets.open(path).bufferedReader().use{it.readText()}})
     val dailyPractice = com.eloise.app.core.learning.DailyPracticeStore(File(application.filesDir,"daily_practice"))
     private val memoryStores=java.util.concurrent.ConcurrentHashMap<String,com.eloise.app.core.learning.MemoryRepository>()
     val memoryRepository get()=companionSpaces.role.value.let{id->memoryStores.getOrPut(id){

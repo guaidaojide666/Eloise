@@ -10,11 +10,14 @@ import java.nio.ByteOrder
 
 class PronunciationMathTest {
     @Test fun matchesTorchaudioAlignmentOnRealLearnerLogits() {
-        val fixture = Json.parseToJsonElement(File("src/androidTest/assets/pronunciation-fixture.json").readText()).jsonObject
+        val fixtureText = requireNotNull(javaClass.getResourceAsStream("/pronunciation-fixture.json"))
+            .bufferedReader().use { it.readText() }
+        val fixture = Json.parseToJsonElement(fixtureText).jsonObject
         val config = Json.parseToJsonElement(File("src/main/assets/pronunciation/config.json").readText()).jsonObject
         val vocab = config.getValue("vocab").jsonArray.map { it.jsonPrimitive.content }
         val ids = fixture.getValue("phones").jsonArray.map { vocab.indexOf(it.jsonPrimitive.content) }.toIntArray()
-        val buffer = ByteBuffer.wrap(File("src/androidTest/assets/pronunciation-logits.bin").readBytes())
+        val bytes = requireNotNull(javaClass.getResourceAsStream("/pronunciation-logits.bin")).use { it.readBytes() }
+        val buffer = ByteBuffer.wrap(bytes)
             .order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
         val logits = FloatArray(buffer.remaining()).also { buffer.get(it) }
         val spans = PronunciationMath.align(logits, config.getValue("output_dim").jsonPrimitive.int, 168, ids)

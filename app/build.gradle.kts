@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 36
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-        versionCode = 65
-        versionName = "0.60.0"
+        versionCode = 72
+        versionName = "0.67.0-chat.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

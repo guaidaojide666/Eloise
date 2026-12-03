@@ -59,6 +59,7 @@ fun WordbookWordDetails(container:EloiseAppContainer,entry:BookWord,studying:Boo
             }
             if(audio.preparing)LinearProgressIndicator(Modifier.fillMaxWidth())
             audio.error?.let{Text(it,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("book-audio-error"))}
+            WordDictionaryReference(container,entry.word,onSourceOpen=preview::stop)
             if(contexts.isNotEmpty()){
                 Text("我的使用语境",style=MaterialTheme.typography.titleSmall)
                 contexts.forEach{Text(it)}

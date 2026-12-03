@@ -1,0 +1,150 @@
+{
+  "project": "https://github.com/skywind3000/ECDICT",
+  "revision": "39cfb9672c0906b63569e0453c2e6abfb9ab182a",
+  "sourceCsvSha256": "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc",
+  "licenseSha256": "f8552dd246f61a4e064569eae6194a01c6b3d63b03bf27c6ca863593c549ed0f",
+  "entries": 10681,
+  "phonetics": 10312,
+  "definitions": 10638,
+  "inflections": 8290,
+  "omittedExchangeKeys": {
+    "1": 890,
+    "i": 4,
+    "d": 2,
+    "f": 3,
+    "p": 2
+  },
+  "shards": {
+    "a": {
+      "count": 781,
+      "bytes": 170553,
+      "sha256": "5b18c72fa76a57e0e7fa237e16a243d841e9fe92596011674bec2e49d49d3e92"
+    },
+    "b": {
+      "count": 454,
+      "bytes": 118755,
+      "sha256": "1f8330ba3ccb8df538ac749a01ccb58887bbc4541184e7914fd7aa03345ee34a"
+    },
+    "c": {
+      "count": 1103,
+      "bytes": 271096,
+      "sha256": "1088de07d57c97195afffd344c85d0f605321b0f4a59baded5288cd143636a58"
+    },
+    "d": {
+      "count": 694,
+      "bytes": 154402,
+      "sha256": "bff719f406f76df4fb132f107431c3bf09dda862eb318f2ea22b434c13792a5a"
+    },
+    "e": {
+      "count": 539,
+      "bytes": 113844,
+      "sha256": "f5b5969a98a68f90ef00798c84d5e698f9b20db50689932c3575aed9d5195d71"
+    },
+    "f": {
+      "count": 515,
+      "bytes": 120658,
+      "sha256": "73a3eb2cefe6a92fd3991668721afae058a5bd47235eb39d1086c6d1383c2fe7"
+    },
+    "g": {
+      "count": 302,
+      "bytes": 70594,
+      "sha256": "9b8a7febfb7c0390228cdd756be8a7496ec738a70f3d68e40f618ed11e8ad83e"
+    },
+    "h": {
+      "count": 328,
+      "bytes": 74591,
+      "sha256": "7d00b595cd4e5103315c516da539d784825c449a006c9aaaca9bae4be1293483"
+    },
+    "i": {
+      "count": 577,
+      "bytes": 118655,
+      "sha256": "6c2c816055e32273f8dcb1a367b6dd7cedf7d7b8abff97d5677852cb5c86979a"
+    },
+    "j": {
+      "count": 78,
+      "bytes": 18426,
+      "sha256": "3c1cccb23f3e74e81c8b7caf9fcd952835b8da407352331e172aae20834dea29"
+    },
+    "k": {
+      "count": 53,
+      "bytes": 13366,
+      "sha256": "a59aa144082fc97b7c7827a6ce9e755ddd09b79d9f3354ed88bf98f86af18e2e"
+    },
+    "l": {
+      "count": 322,
+      "bytes": 73957,
+      "sha256": "d46698f9b648e38290ae427c41583567adb2103c88af21bce0cb149c3e57481a"
+    },
+    "m": {
+      "count": 532,
+      "bytes": 119400,
+      "sha256": "bd5cf5a8f87a0ccf23992a9677178db7831747d1270102fd5b145e616566f14b"
+    },
+    "n": {
+      "count": 191,
+      "bytes": 41903,
+      "sha256": "df7ee7fa06e53492ba1f09b2bdb51d93736376943167418dcb7296dab0e519c8"
+    },
+    "o": {
+      "count": 274,
+      "bytes": 58290,
+      "sha256": "259126d23be9de1034f9210d4701fc24d356d38235a2ade393aeaa5d4754008e"
+    },
+    "p": {
+      "count": 907,
+      "bytes": 213076,
+      "sha256": "ae3f3c3fe7252bba78570f339d029e6598281b16e233dacc88cb5ce47a9c4ee9"
+    },
+    "q": {
+      "count": 41,
+      "bytes": 10460,
+      "sha256": "fa5a09071731dbfb171f1d4cb66b95c84f6cd4e78b58a27525274c0453e921c8"
+    },
+    "r": {
+      "count": 621,
+      "bytes": 150893,
+      "sha256": "3fffea3a8271af9b4805e83957ceadf778910ff1f2527474e9ae295633808261"
+    },
+    "s": {
+      "count": 1190,
+      "bytes": 282640,
+      "sha256": "33790ec50e2680ea1c679a3542e3413d4fe6ff556a025a99fa133290823b86c3"
+    },
+    "t": {
+      "count": 523,
+      "bytes": 124769,
+      "sha256": "2cbbb400f18dd0e56f00dafffdde16b28606f88f606b867e9324333d4db6010f"
+    },
+    "u": {
+      "count": 197,
+      "bytes": 34098,
+      "sha256": "63bfb5eb999bd877c86472e731ee23639e83761c622def02c24dd1661a46b53f"
+    },
+    "v": {
+      "count": 186,
+      "bytes": 39597,
+      "sha256": "e51f5682bc9e6a3e26b1dd944c4c4524dfd31c514ecfc3596d642d3f6b9ba406"
+    },
+    "w": {
+      "count": 236,
+      "bytes": 56836,
+      "sha256": "29e90348274a1538e2fb4d29d4d93ef90b8d9815c86c5059ec829fe8e125bbe6"
+    },
+    "x": {
+      "count": 2,
+      "bytes": 548,
+      "sha256": "b197050563cdcbb74a51c6c81ffe6db446ebbd51a0745ba36a87e2f586f9a94a"
+    },
+    "y": {
+      "count": 21,
+      "bytes": 4777,
+      "sha256": "c30f7362ff63a8aee4cb6d3748b0397f340187f95e77c64e809a6665ea939312"
+    },
+    "z": {
+      "count": 14,
+      "bytes": 3342,
+      "sha256": "6d5c5125ac8b792098c2c00760e7bbf749b65cd0640783350f0ddcacc40d6a03"
+    }
+  },
+  "scope": "Exact union of five existing wordbooks; source phonetic and English definitions preserved; known exchange codes only; no generated examples or inferred IPA/accent."
+}

@@ -96,7 +96,10 @@ class StreamingVoicePlayer(
         playLocalWavFile(wavFile,generationId){true}
     }
 
-    override fun playLocalWavFile(wavFile: File, generationId: Long, stillCurrent: () -> Boolean) {
+    override fun playLocalWavFile(wavFile: File, generationId: Long, stillCurrent: () -> Boolean) =
+        playLocalWavFileObserved(wavFile,generationId,stillCurrent){}
+
+    override fun playLocalWavFileObserved(wavFile:File,generationId:Long,stillCurrent:()->Boolean,onFirstFrame:()->Unit) {
         require(wavFile.isFile && wavFile.length()>44L){"录音文件为空或不可用"}
         val decoded=WavCodec.decodePcm16(wavFile.readBytes())
         val pcmPayload=decoded.pcm
@@ -104,7 +107,7 @@ class StreamingVoicePlayer(
             // Decoding can overlap a stop or a new conversation; never restart stale audio.
             if(!stillCurrent())return
             queue.resetForGeneration(generationId)
-            startPlaybackLoop(generationId)
+            startPlaybackLoop(generationId,onFirstFrame)
         }
         val chunkBytes=decoded.format.durationMsToAlignedBytes(100)
         for(offset in pcmPayload.indices step chunkBytes) {

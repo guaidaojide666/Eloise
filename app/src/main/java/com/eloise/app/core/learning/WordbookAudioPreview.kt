@@ -11,7 +11,7 @@ data class WordbookAudioState(val preparing:Boolean=false,val playing:Boolean=fa
 
 /** A cancellable dictionary preview. The caller stops only audio whose generation it owns. */
 class WordbookAudioPreview(private val scope:CoroutineScope,private val allowed:()->Boolean,
-    private val synthesize:suspend(String,Double)->File,private val play:suspend(File,()->Boolean)->Unit,private val stopAudio:()->Unit) {
+    private val synthesize:suspend(String,Double)->File,private val play:suspend(File,()->Boolean)->Unit,private val stopAudio:()->Unit,private val onPlayed:suspend()->Unit = {}) {
     private val _state=MutableStateFlow(WordbookAudioState());val state=_state.asStateFlow()
     private var revision=0L;private var job:Job?=null
     fun stop(){revision++;job?.cancel();job=null;stopAudio();_state.value=WordbookAudioState()}
@@ -25,7 +25,8 @@ class WordbookAudioPreview(private val scope:CoroutineScope,private val allowed:
             try{withTimeout(30_000){
                 val file=synthesize(word,speed);ensureActive()
                 if(!current())return@withTimeout
-                _state.value=WordbookAudioState(playing=true);play(file,::current)
+                _state.value=WordbookAudioState(playing=true);play(file,::current);ensureActive()
+                if(current())onPlayed()
             }}catch(_:TimeoutCancellationException){if(revision==expected)_state.value=WordbookAudioState(error="发音准备超时，请重试")}
             catch(c:CancellationException){throw c}
             catch(_:Exception){if(revision==expected)_state.value=WordbookAudioState(error="发音暂不可用，请检查语音服务后重试")}

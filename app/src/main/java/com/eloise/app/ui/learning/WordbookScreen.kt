@@ -1,12 +1,15 @@
 package com.eloise.app.ui.learning
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import com.eloise.app.ui.theme.GlassPanel
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -21,6 +24,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.eloise.app.EloiseAppContainer
 import com.eloise.app.core.learning.*
@@ -29,42 +34,90 @@ import com.eloise.app.ui.theme.GlassTopAppBar as TopAppBar
 import com.eloise.app.ui.theme.GlassDropdownMenu as DropdownMenu
 import com.eloise.app.ui.theme.MessageActionButton
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import com.eloise.app.core.storage.VocabularyWordEntity
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class)
 @Composable
 fun WordbookScreen(container:EloiseAppContainer,modifier:Modifier=Modifier,onReview:()->Unit={},onClose:()->Unit) {
-    val repo=container.wordbooks;val state by repo.state.collectAsState();val learning by container.learningRepository.words.collectAsState(initial=emptyList())
+    val browsing by container.wordbookBrowsing.state.collectAsState()
+    val books by container.wordbooks.state.collectAsState()
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(Unit){container.wordbookBrowsing.load()}
+    if(!browsing.loaded){
+        Column(modifier.fillMaxSize()){
+            com.eloise.app.ui.theme.GlassTopAppBar(title={Text("词书")},navigationIcon={TextButton(onClick=onClose){Text("返回")}})
+            Text(browsing.issue ?: "正在恢复浏览位置…",Modifier.padding(20.dp))
+            if(browsing.issue!=null)TextButton(onClick={scope.launch{container.wordbookBrowsing.load()}}){Text("重试")}
+        }
+    }else key(books.data.selectedId){WordbookScreenContent(container,modifier,onReview,onClose)}
+}
+
+@OptIn(ExperimentalMaterial3Api::class,ExperimentalLayoutApi::class,FlowPreview::class)
+@Composable
+private fun WordbookScreenContent(container:EloiseAppContainer,modifier:Modifier=Modifier,onReview:()->Unit={},onClose:()->Unit) {
+    val repo=container.wordbooks;val state by repo.state.collectAsState();val learningLoaded by remember(container){container.learningRepository.words.map{it as List<VocabularyWordEntity>?}}.collectAsState(initial=null)
+    val learning=learningLoaded.orEmpty()
     val context=LocalContext.current;val scope=rememberCoroutineScope()
     val id=state.data.selectedId;val name=repo.selectedName();val entries=remember(state,learning){repo.selected(learning)}
-    var picker by remember{mutableStateOf(false)};var menu by remember{mutableStateOf(false)};var search by rememberSaveable(id){mutableStateOf("")}
+    val browsingState by container.wordbookBrowsing.state.collectAsState()
+    val initialBrowse=remember{container.wordbookBrowsing.get(id)}
+    var picker by remember{mutableStateOf(false)};var menu by remember{mutableStateOf(false)};var search by rememberSaveable(id){mutableStateOf(initialBrowse.query)}
     var busy by remember{mutableStateOf(false)};var notice by remember{mutableStateOf<String?>(null)}
     var edit by remember{mutableStateOf<BookWord?>(null)};var add by remember{mutableStateOf(false)}
     var naming by remember{mutableStateOf<String?>(null)};var paste by remember{mutableStateOf(false)};var confirm by remember{mutableStateOf<String?>(null)}
     var generating by remember{mutableStateOf(false)}
-    var filter by rememberSaveable{mutableStateOf(BookWordFilter.ALL)}
-    var order by rememberSaveable{mutableStateOf(BookWordOrder.AZ)}
-    var hideMeanings by rememberSaveable{mutableStateOf(false)}
+    var quiz by rememberSaveable{mutableStateOf(false)}
+    var quizMode by rememberSaveable{mutableStateOf(WordQuizMode.MEANING)}
+    var filter by rememberSaveable{mutableStateOf(initialBrowse.filter)}
+    var order by rememberSaveable{mutableStateOf(initialBrowse.order)}
+    var hideMeanings by rememberSaveable{mutableStateOf(initialBrowse.hideMeanings)}
     var revealed by rememberSaveable(id,search,hideMeanings){mutableStateOf(emptyList<String>())}
     var detailWord by rememberSaveable(id){mutableStateOf<String?>(null)}
     var removing by remember{mutableStateOf<BookWord?>(null)}
     var letters by remember{mutableStateOf(false)}
     var information by remember{mutableStateOf(false)}
     var batch by remember{mutableStateOf(false)}
+    var selecting by rememberSaveable{mutableStateOf(false)}
+    var selectedWords by rememberSaveable{mutableStateOf(emptyList<String>())}
+    var removeSelection by remember{mutableStateOf<List<String>?>(null)}
+    fun finishSelection(){selecting=false;selectedWords=emptyList()}
+    fun toggleWord(word:String){
+        selectedWords=if(word in selectedWords)selectedWords-word else if(selectedWords.size<200)selectedWords+word else selectedWords
+        if(selectedWords.size==200)notice="每次最多选择 200 词"
+    }
+    BackHandler(enabled=selecting && removeSelection==null){if(!busy)finishSelection()}
     var batchCount by rememberSaveable{mutableIntStateOf(20)}
     val list=rememberLazyListState();val keyboard=LocalSoftwareKeyboardController.current
     val studying=remember(learning){learning.map{it.wordLower}.toSet()}
-    val shown=remember(entries,studying,state.data.favorites,search,filter,order){
-        WordbookBrowsing.filter(entries,studying,state.data.favorites,search,filter,order)
+    val shown=remember(entries,studying,state.data.favorites,state.data.favoriteTimes,search,filter,order){
+        WordbookBrowsing.filter(entries,studying,state.data.favorites,search,filter,order,state.data.favoriteTimes)
     }
-    val viewKey=listOf(id,search,filter.name,order.name)
+    val viewKey=listOf(search,filter.name,order.name)
     var previousView by remember{mutableStateOf<List<String>?>(null)}
-    LaunchedEffect(viewKey){
-        val changed=previousView!=null && previousView!=viewKey
+    var restoring by remember{mutableStateOf(true)}
+    LaunchedEffect(viewKey,learningLoaded!=null,state.ready){
+        if(learningLoaded==null || !state.ready)return@LaunchedEffect
+        val first=previousView==null
+        val changed=previousView!=viewKey
         previousView=viewKey
-        // Book membership can change while LazyColumn is measuring. Wait until that pass finishes.
-        if(changed){withFrameNanos{};list.scrollToItem(0)}
+        if(changed && !first)selectedWords=emptyList()
+        if(first || changed){
+            restoring=true
+            withFrameNanos{}
+            list.scrollToItem(if(first)initialBrowse.indexIn(shown)else 0,if(first)initialBrowse.offset else 0)
+        }
+        restoring=false
     }
+    fun position()=BookBrowsePosition(search,filter,order,hideMeanings,
+        shown.getOrNull(list.firstVisibleItemIndex)?.word,list.firstVisibleItemIndex,list.firstVisibleItemScrollOffset)
+    val currentPosition by rememberUpdatedState(position())
+    val canSave by rememberUpdatedState(!restoring && learningLoaded!=null && state.ready)
+    LaunchedEffect(id){
+        snapshotFlow{if(canSave && !list.isScrollInProgress)currentPosition else null}.filterNotNull().distinctUntilChanged()
+            .collect{container.wordbookBrowsing.update(id,it)}
+    }
+    DisposableEffect(id){onDispose{if(canSave)container.wordbookBrowsing.update(id,currentPosition)}}
 
     var plan by rememberSaveable(stateSaver=Saver<LessonPlan?,String>(
         save={it?.let{plan->com.eloise.app.core.serialization.EloiseJson.instance.encodeToString(plan)}},
@@ -87,18 +140,30 @@ fun WordbookScreen(container:EloiseAppContainer,modifier:Modifier=Modifier,onRev
             val data=readWordbookBytes(input,12*1024*1024);data.toString(Charsets.UTF_8)}}
         // Validate before asking for the final replacement confirmation.
         val preview=WordbookBackup.decode(restoreDraft!!)
-        restoreInfo="将替换 ${preview.books.size} 本自建词书、${preview.edits.size} 本内置词表的修改、收藏与当前选择。"
+        restoreInfo="将替换 ${preview.books.size} 本自建词书、${preview.edits.size} 本内置词表的修改、收藏、每日新词计划、选义／拼写／听写作答与当前选择。"
         confirm="restore"
     }}
+    if(quiz){WordbookQuizScreen(container,modifier,quizMode){quiz=false};return}
     plan?.let{LessonScreen(container,modifier,initialPlan=it,onExit={plan=null});return}
     if(generating)WordbookLessonDialog(container,{generating=false}){plan=it;generating=false}
     Column(modifier.fillMaxSize().testTag("wordbook-screen")){
-        TopAppBar(title={Text("词书")},navigationIcon={TextButton(onClick=onClose){Text("返回")}},actions={Box{
+        TopAppBar(title={Text(if(selecting)"已选 ${selectedWords.size} 词"else "词书",maxLines=1)},navigationIcon={TextButton(enabled=!busy,onClick={if(selecting)finishSelection()else onClose()}){Text(if(selecting)"完成"else "返回")}},actions={Box{
             IconButton(enabled=!busy,onClick={menu=true}){Icon(Icons.Default.MoreVert,"词书管理")}
             DropdownMenu(menu,{menu=false}){
                 fun close(){menu=false}
+                if(selecting){
+                    DropdownMenuItem(text={Text(if(shown.size>200)"选前 200 词"else "全选结果")},enabled=shown.isNotEmpty(),onClick={close();selectedWords=shown.take(200).map{it.word}},modifier=Modifier.testTag("book-select-all"))
+                    DropdownMenuItem(text={Text("清空选择")},onClick={close();selectedWords=emptyList()},modifier=Modifier.testTag("book-select-clear"))
+                    DropdownMenuItem(text={Text("收藏所选")},enabled=selectedWords.isNotEmpty(),onClick={close();val frozen=selectedWords.toSet();perform{repo.favoriteMany(frozen,true);finishSelection();notice="已收藏 ${frozen.size} 词"}},modifier=Modifier.testTag("book-select-favorite"))
+                    DropdownMenuItem(text={Text("取消收藏所选")},enabled=selectedWords.isNotEmpty(),onClick={close();val frozen=selectedWords.toSet();perform{repo.favoriteMany(frozen,false);finishSelection();notice="已取消收藏 ${frozen.size} 词"}},modifier=Modifier.testTag("book-select-unfavorite"))
+                    if(id!="personal")DropdownMenuItem(text={Text("移出当前词书")},enabled=selectedWords.isNotEmpty(),onClick={close();removeSelection=selectedWords.toList()},modifier=Modifier.testTag("book-select-remove"))
+                }else{
+                DropdownMenuItem(text={Text("批量管理")},enabled=state.ready && shown.isNotEmpty(),onClick={close();selecting=true;selectedWords=emptyList()},modifier=Modifier.testTag("book-select-mode"))
                 DropdownMenuItem(text={Text("添加词")},enabled=state.ready,onClick={close();add=true},modifier=Modifier.testTag("book-add-word"))
                 if(id!="personal")DropdownMenuItem(text={Text("批量加入学习")},enabled=state.ready,onClick={close();batch=true},modifier=Modifier.testTag("book-study-next"))
+                DropdownMenuItem(text={Text("听写练习")},enabled=state.ready,onClick={close();quizMode=WordQuizMode.DICTATION;quiz=true},modifier=Modifier.testTag("book-dictation"))
+                DropdownMenuItem(text={Text("拼写练习")},enabled=state.ready,onClick={close();quizMode=WordQuizMode.SPELLING;quiz=true},modifier=Modifier.testTag("book-spelling"))
+                DropdownMenuItem(text={Text("选义练习")},enabled=state.ready,onClick={close();quizMode=WordQuizMode.MEANING;quiz=true},modifier=Modifier.testTag("book-quiz"))
                 DropdownMenuItem(text={Text("生成口语课")},enabled=state.ready && entries.size>=5,onClick={close();generating=true},modifier=Modifier.testTag("book-open-course"))
                 DropdownMenuItem(text={Text(if(hideMeanings)"显示全部释义"else "隐藏释义自测")},onClick={close();hideMeanings=!hideMeanings},modifier=Modifier.testTag("book-toggle-meanings"))
                 DropdownMenuItem(text={Text(if(order==BookWordOrder.AZ)"改为字母倒序"else "改为字母正序")},onClick={close();order=if(order==BookWordOrder.AZ)BookWordOrder.ZA else BookWordOrder.AZ},modifier=Modifier.testTag("book-toggle-order"))
@@ -114,10 +179,12 @@ fun WordbookScreen(container:EloiseAppContainer,modifier:Modifier=Modifier,onRev
                     DropdownMenuItem(text={Text("重命名词书")},onClick={close();naming="rename"})
                     DropdownMenuItem(text={Text("删除词书")},onClick={close();confirm="delete"},modifier=Modifier.testTag("book-delete"))
                 }else if(id!="personal")DropdownMenuItem(text={Text("还原内置词表")},onClick={close();confirm="reset"})
+                }
             }
         }})
         if(!state.ready){Text(state.issue ?: "正在读取词书…",Modifier.padding(16.dp));TextButton(onClick={scope.launch{repo.load()}}){Text("重试")}}
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+        browsingState.issue?.let{message->TextButton(onClick={scope.launch{container.wordbookBrowsing.flush()}}){Text("$message · 重试")}}
         notice?.let{Text(it,Modifier.padding(horizontal=16.dp).testTag("book-notice"),style=MaterialTheme.typography.bodySmall)}
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)){
         GlassPanel(Modifier.fillMaxSize(),radius=22,tint=MaterialTheme.colorScheme.surface.copy(alpha=.48f)){
@@ -135,30 +202,36 @@ fun WordbookScreen(container:EloiseAppContainer,modifier:Modifier=Modifier,onRev
                     TextButton(enabled=state.ready && !busy,onClick=onReview,modifier=Modifier.testTag("book-go-review")){Text("复习",style=MaterialTheme.typography.labelMedium)}
                 }
                 SecondaryTabRow(selectedTabIndex=filter.ordinal,containerColor=androidx.compose.ui.graphics.Color.Transparent,contentColor=MaterialTheme.colorScheme.onSurface,divider={}){
-                    BookWordFilter.entries.forEach{choice->Tab(selected=filter==choice,onClick={filter=choice},modifier=Modifier.testTag("book-filter-${choice.name}")){Text(choice.label,Modifier.padding(horizontal=2.dp,vertical=12.dp),style=MaterialTheme.typography.labelMedium,maxLines=1,softWrap=false)}}
+                    BookWordFilter.entries.forEach{choice->Tab(selected=filter==choice,onClick={filter=choice;order=if(choice==BookWordFilter.FAVORITE)BookWordOrder.FAVORITED else if(order==BookWordOrder.FAVORITED)BookWordOrder.AZ else order},modifier=Modifier.testTag("book-filter-${choice.name}")){Text(choice.label,Modifier.padding(horizontal=2.dp,vertical=12.dp),style=MaterialTheme.typography.labelMedium,maxLines=1,softWrap=false)}}
                 }
-                OutlinedTextField(search,{search=it},singleLine=true,textStyle=MaterialTheme.typography.bodyMedium,placeholder={Text("搜索单词或释义",style=MaterialTheme.typography.bodyMedium)},modifier=Modifier.fillMaxWidth().testTag("book-search"))
+                OutlinedTextField(search,{search=it.take(200)},singleLine=true,textStyle=MaterialTheme.typography.bodyMedium,placeholder={Text("搜索单词或释义",style=MaterialTheme.typography.bodyMedium)},modifier=Modifier.fillMaxWidth().testTag("book-search"))
                 Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     Text("${shown.size} 词",Modifier.weight(1f).testTag("book-result-count"),style=MaterialTheme.typography.labelSmall)
-                    TextButton(onClick={order=if(order==BookWordOrder.AZ)BookWordOrder.ZA else BookWordOrder.AZ},modifier=Modifier.testTag("book-order"),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)){Text(if(order==BookWordOrder.AZ)"A–Z ↓"else "Z–A ↓",style=MaterialTheme.typography.labelSmall)}
+                    TextButton(onClick={order=when(order){BookWordOrder.AZ->BookWordOrder.ZA;BookWordOrder.ZA->if(filter==BookWordFilter.FAVORITE)BookWordOrder.FAVORITED else BookWordOrder.AZ;BookWordOrder.FAVORITED->BookWordOrder.AZ}},modifier=Modifier.testTag("book-order"),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)){Text(when(order){BookWordOrder.AZ->"A–Z ↓";BookWordOrder.ZA->"Z–A ↓";BookWordOrder.FAVORITED->"收藏时间 ↓"},style=MaterialTheme.typography.labelSmall)}
                     TextButton(onClick={hideMeanings=!hideMeanings},modifier=Modifier.testTag("book-meanings"),contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)){Text(if(hideMeanings)"显示释义"else "隐藏释义",style=MaterialTheme.typography.labelSmall)}
                 }
             }
             HorizontalDivider(color=MaterialTheme.colorScheme.onSurface.copy(alpha=.12f))
             LazyColumn(state=list,modifier=Modifier.weight(1f).fillMaxWidth().testTag("wordbook-entries"),contentPadding=PaddingValues(bottom=12.dp)){
-                items(shown,key={it.word}){entry->
+                itemsIndexed(shown,key={_,entry->entry.word}){index,entry->
                     Column(Modifier.fillMaxWidth()){
+                        if(filter==BookWordFilter.FAVORITE && order==BookWordOrder.FAVORITED){
+                            val date=WordbookBrowsing.favoriteDate(entry.word,state.data.favoriteTimes)
+                            if(index==0 || date!=WordbookBrowsing.favoriteDate(shown[index-1].word,state.data.favoriteTimes))
+                                Text(date,Modifier.padding(horizontal=16.dp,vertical=10.dp).testTag("book-favorite-date-$date"),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Row(Modifier.fillMaxWidth().padding(start=16.dp,end=4.dp,top=2.dp,bottom=2.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                            Box(Modifier.weight(.43f).padding(end=8.dp).testTag("book-row-${entry.word}").clickable(enabled=!busy){detailWord=entry.word}){
+                            Box(Modifier.weight(.43f).padding(end=8.dp).testTag("book-row-${entry.word}").clickable(enabled=!busy){if(selecting)toggleWord(entry.word)else detailWord=entry.word}){
                                 Text(entry.word,style=MaterialTheme.typography.titleSmall,maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis)
                             }
                             val hidden=hideMeanings && entry.word !in revealed
                             Box(Modifier.weight(.57f).testTag(if(hidden)"book-reveal-${entry.word}"else "book-meaning-${entry.word}").clickable(enabled=!busy){
-                                if(hidden)revealed=(revealed+entry.word).takeLast(200)else detailWord=entry.word
+                                if(selecting)toggleWord(entry.word)else if(hidden)revealed=(revealed+entry.word).takeLast(200)else detailWord=entry.word
                             }){
                                 Text(if(hidden)"点按看释义"else entry.meaning.ifBlank{"尚未填写释义"},style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                             }
-                            IconButton(enabled=!busy,onClick={perform{repo.favorite(entry.word,entry.word !in state.data.favorites)}},modifier=Modifier.testTag("book-favorite-${entry.word}")){
+                            if(selecting)Checkbox(checked=entry.word in selectedWords,onCheckedChange={toggleWord(entry.word)},enabled=!busy,modifier=Modifier.testTag("book-select-${entry.word}").semantics{contentDescription="选择 ${entry.word}"})
+                            else IconButton(enabled=!busy,onClick={perform{repo.favorite(entry.word,entry.word !in state.data.favorites)}},modifier=Modifier.testTag("book-favorite-${entry.word}")){
                                 Icon(if(entry.word in state.data.favorites)Icons.Filled.Star else Icons.Outlined.StarBorder,if(entry.word in state.data.favorites)"取消收藏 ${entry.word}"else "收藏 ${entry.word}",tint=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(20.dp))
                             }
                         }
@@ -176,6 +249,8 @@ fun WordbookScreen(container:EloiseAppContainer,modifier:Modifier=Modifier,onRev
             onStudy={perform{container.learningRepository.addVocabularyTargets(listOf(entry));notice="已加入学习目标"}},
             onEdit={detailWord=null;edit=entry},onRemove=if(id=="personal")null else {{detailWord=null;removing=entry}},onDismiss={detailWord=null})
     }}
+    removeSelection?.let{frozen->WordbookBatchRemoveDialog(name,frozen,busy,
+        onDismiss={if(!busy)removeSelection=null},onConfirm={perform{repo.removeMany(id,frozen.toSet());removeSelection=null;finishSelection();notice="已从当前词书移出 ${frozen.size} 词"}})}
     removing?.let{entry->AlertDialog(onDismissRequest={removing=null},title={Text("移出 ${entry.word}？")},text={Text("仅移出当前词书，已有学习记录和其他词书保留。")},
         confirmButton={MessageActionButton(enabled=!busy,onClick={perform{repo.remove(id,entry.word);removing=null}},modifier=Modifier.testTag("book-remove-confirm")){Text("移出词表")}},dismissButton={TextButton(onClick={removing=null}){Text("取消")}})}
     if(letters)AlertDialog(onDismissRequest={letters=false},title={Text("跳转字母")},text={FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -183,8 +258,8 @@ fun WordbookScreen(container:EloiseAppContainer,modifier:Modifier=Modifier,onRev
             TextButton(enabled=index>=0,onClick={letters=false;keyboard?.hide();scope.launch{withFrameNanos{};list.scrollToItem(index)}},modifier=Modifier.testTag("book-letter-$letter")){Text(letter.toString())}
         }
     }},confirmButton={TextButton(onClick={letters=false}){Text("关闭")}})
-    if(information)AlertDialog(onDismissRequest={information=false},title={Text("词书说明")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Text("词汇范围独立于 A1–C2 口语难度。学习中表示已加入学习目标，不代表掌握。收藏与复习记录分别保存。")
+    if(information)AlertDialog(onDismissRequest={information=false},title={Text("词书说明")},text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("词汇范围独立于 A1–C2 口语难度。学习中表示已加入学习目标，不代表掌握。收藏与复习记录分别保存。收藏可按日期查看；旧记录没有日期时标为日期未知。批量管理每次最多 200 词，切换搜索、筛选或排序会清空选择。")
         if(id!="personal" && !id.startsWith("book_"))Text("ECDICT 参考词表 · 非官方考纲。可自行增删或纠正释义。")
     }},confirmButton={TextButton(onClick={information=false}){Text("关闭")}})
     if(batch){val targets=WordbookBrowsing.newTargets(entries,learning,batchCount)
@@ -220,7 +295,7 @@ fun WordbookScreen(container:EloiseAppContainer,modifier:Modifier=Modifier,onRev
             OutlinedTextField(text,{text=it.take(100000)},modifier=Modifier.heightIn(max=240.dp).testTag("book-paste-input"));notice?.let{Text(it)}
         }},confirmButton={MessageActionButton(enabled=!busy,onClick={perform{pendingImport=WordbookText.parse(text);paste=false;naming="import"}}){Text("预览导入")}},dismissButton={TextButton(onClick={paste=false}){Text("取消")}})
     }
-    confirm?.let{action->AlertDialog(onDismissRequest={confirm=null;restoreDraft=null},title={Text(when(action){"delete"->"删除词书？";"reset"->"还原内置词表？";else->"替换全部词书资料？"})},text={Text((if(action=="restore")"$restoreInfo\n"else "")+"只修改词书、成员与选择；已有学习证据、复习记录和口语难度保留。")},
+    confirm?.let{action->AlertDialog(onDismissRequest={confirm=null;restoreDraft=null},title={Text(when(action){"delete"->"删除词书？";"reset"->"还原内置词表？";else->"替换全部词书资料？"})},text={Text((if(action=="restore")"$restoreInfo\n"else "")+"此操作修改词书及对应练习安排；已有 FSRS 复习、开口证据和口语难度保留。")},
         confirmButton={MessageActionButton(enabled=!busy,onClick={perform{when(action){"delete"->repo.delete(id);"reset"->repo.reset(id);else->repo.restore(checkNotNull(restoreDraft))};confirm=null;restoreDraft=null}},modifier=Modifier.testTag("book-confirm")){Text("确认")}},dismissButton={TextButton(onClick={confirm=null;restoreDraft=null}){Text("取消")}})}
 }
 

@@ -14,7 +14,7 @@ import java.util.*
 import kotlinx.coroutines.*
 
 @Composable
-fun LearningBackupControls(manager: BackupManager) {
+fun LearningBackupControls(manager: BackupManager,menuOpen:Boolean?=null,onMenuDismiss:()->Unit={}) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var menu by remember{mutableStateOf(false)}
@@ -45,12 +45,12 @@ fun LearningBackupControls(manager: BackupManager) {
         }
     }
     Column {
-        TextButton(enabled=!busy,onClick={menu=true}){Text(if(busy)"处理中…" else "备份",style=MaterialTheme.typography.labelMedium)}
-        DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+        if(menuOpen==null)TextButton(enabled=!busy,onClick={menu=true}){Text(if(busy)"处理中…" else "备份",style=MaterialTheme.typography.labelMedium)}
+        DropdownMenu(expanded=menuOpen ?: menu,onDismissRequest={menu=false;onMenuDismiss()}) {
             DropdownMenuItem(text={Text("导出学习备份")},onClick={
-                menu=false;export.launch("Eloise-learning-${SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(Date())}.json")
+                menu=false;onMenuDismiss();export.launch("Eloise-learning-${SimpleDateFormat("yyyyMMdd-HHmm",Locale.US).format(Date())}.json")
             })
-            DropdownMenuItem(text={Text("导入学习备份")},onClick={menu=false;import.launch(arrayOf("application/json","text/plain","application/octet-stream"))})
+            DropdownMenuItem(text={Text("导入学习备份")},onClick={menu=false;onMenuDismiss();import.launch(arrayOf("application/json","text/plain","application/octet-stream"))})
         }
     }
     preview?.let{(raw,payload)->BackupPreviewDialog(payload,busy,onCancel={preview=null},onConfirm={perform {

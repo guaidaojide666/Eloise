@@ -28,14 +28,20 @@ import kotlinx.serialization.json.*
 @Serializable
 @OptIn(ExperimentalSerializationApi::class)
 data class WordbookData(val version:Int=1,val selectedId:String="personal",val books:List<VocabularyBook> = emptyList(),val edits:Map<String,BookEdits> = emptyMap(),val format:String="eloise.wordbooks",
-    @EncodeDefault(EncodeDefault.Mode.NEVER) val favorites:Set<String> = emptySet()) {
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val favorites:Set<String> = emptySet(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val daily:Map<String,WordbookDaily> = emptyMap(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val practice:WordbookPractice=WordbookPractice(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val favoriteTimes:Map<String,Long> = emptyMap()) {
     fun validated()=apply {
         require(format=="eloise.wordbooks" && version==1 && books.size<=20 && books.map{it.id}.distinct().size==books.size)
         books.forEach{it.validated()};require(selectedId in WordbookCatalog.ids+books.map{it.id})
+        require(daily.keys.all{it in (WordbookCatalog.ids-"personal")+books.map{it.id}});daily.values.forEach{it.validated()}
+        practice.validated((WordbookCatalog.ids+books.map{it.id}).toSet())
         require(edits.keys.all{it in WordbookCatalog.ids-"personal"})
         edits.values.forEach{validateWords(it.additions);require(it.excluded.size<=20000 && it.excluded.all{w->EnglishLemmatizer.WORD.matches(w) && w.length<=60})}
         require(books.sumOf{it.words.size}+edits.values.sumOf{it.additions.size+it.excluded.size}<=60000)
         require(favorites.size<=20000 && favorites.all{it.length in 1..60 && it==it.lowercase(Locale.ROOT) && EnglishLemmatizer.WORD.matches(it)})
+        require(favoriteTimes.keys.all{it in favorites} && favoriteTimes.values.all{it in 0..253402300799999L})
     }
 }
 private fun validateWords(words:List<BookWord>){require(words.size<=20000 && words.map{it.word}.distinct().size==words.size);words.forEach{it.validated()}}
@@ -68,7 +74,7 @@ class WordbookRepository(private val directory:File,private val readAsset:(Strin
         val next=transform(_state.value.data).validated();check(directory.isDirectory || directory.mkdirs())
         val temp=File.createTempFile("wordbooks-",".tmp",directory)
         try {
-            java.io.FileOutputStream(temp).use{out->out.write(EloiseJson.instance.encodeToString(next).toByteArray(Charsets.UTF_8));out.fd.sync()}
+            java.io.FileOutputStream(temp).use{out->val bytes=EloiseJson.instance.encodeToString(next).toByteArray(Charsets.UTF_8);require(bytes.size<=12*1024*1024){"词书资料超过 12 MB"};out.write(bytes);out.fd.sync()}
             currentCoroutineContext().ensureActive()
             Files.move(temp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
             _state.value=WordbookLoaded(true,next)
@@ -91,7 +97,13 @@ class WordbookRepository(private val directory:File,private val readAsset:(Strin
         val id="book_${UUID.randomUUID()}";change{it.copy(selectedId=id,books=it.books+VocabularyBook(id,name.trim(),words))};return id
     }
     suspend fun rename(id:String,name:String)=change{data->check(data.books.any{it.id==id}){"只能重命名自建词书"};data.copy(books=data.books.map{if(it.id==id)it.copy(name=name.trim())else it})}
-    suspend fun delete(id:String)=change{data->check(data.books.any{it.id==id}){"内置词书不能删除，可切换其他词书"};data.copy(selectedId=if(data.selectedId==id)"personal"else data.selectedId,books=data.books.filterNot{it.id==id})}
+    suspend fun delete(id:String)=change{data->
+        check(data.books.any{it.id==id}){"内置词书不能删除，可切换其他词书"}
+        val old=listOfNotNull(data.practice.current[id],data.practice.spelling[id],data.practice.dictation[id]).filter{it.answers.isNotEmpty()}.sortedByDescending{it.startedAt}
+        val history=(old+data.practice.history).take(20)
+        data.copy(selectedId=if(data.selectedId==id)"personal"else data.selectedId,books=data.books.filterNot{it.id==id},daily=data.daily-id,
+            practice=data.practice.copy(current=data.practice.current-id,spelling=data.practice.spelling-id,dictation=data.practice.dictation-id,history=history))
+    }
     suspend fun put(id:String,words:List<BookWord>)=change{data->
         validateWords(words);require(id!="personal"){"请在生词本中编辑个人学习卡"}
         if(id in WordbookCatalog.ids){val old=data.edits[id] ?: BookEdits();val added=(old.additions.filterNot{w->words.any{it.word==w.word}}+words)
@@ -104,9 +116,61 @@ class WordbookRepository(private val directory:File,private val readAsset:(Strin
         else{check(data.books.any{it.id==id});data.copy(books=data.books.map{if(it.id==id)it.copy(words=it.words.filterNot{it.word==word})else it})}
     }
     suspend fun reset(id:String)=change{data->require(id in WordbookCatalog.ids-"personal");data.copy(edits=data.edits-id)}
-    suspend fun favorite(word:String,selected:Boolean)=change{data->
-        BookWord(word).validated();data.copy(favorites=if(selected)data.favorites+word else data.favorites-word)
+    suspend fun favorite(word:String,selected:Boolean,now:Long=System.currentTimeMillis())=favoriteMany(setOf(word),selected,now)
+    suspend fun favoriteMany(words:Set<String>,selected:Boolean,now:Long=System.currentTimeMillis())=change{data->
+        require(words.size in 1..200 && now in 0..253402300799999L);words.forEach{BookWord(it).validated()}
+        // Repeated selection preserves the original date, including unknown dates in old backups.
+        val times=if(selected)data.favoriteTimes+(words-data.favorites).associateWith{now} else data.favoriteTimes-words
+        data.copy(favorites=if(selected)data.favorites+words else data.favorites-words,favoriteTimes=times)
     }
+    suspend fun removeMany(id:String,words:Set<String>)=change{data->
+        require(id!="personal"){"个人学习卡不能在词书里批量移除"}
+        require(words.size in 1..200);words.forEach{BookWord(it).validated()}
+        check(id in WordbookCatalog.ids || data.books.any{it.id==id}){"词书已被移除"}
+        check(entries(id).map{it.word}.toSet().containsAll(words)){"所选词条已变化，请重新选择"}
+        if(id in WordbookCatalog.ids){
+            val old=data.edits[id] ?: BookEdits()
+            data.copy(edits=data.edits+(id to old.copy(additions=old.additions.filterNot{it.word in words},excluded=old.excluded+words)))
+        }else data.copy(books=data.books.map{if(it.id==id)it.copy(words=it.words.filterNot{it.word in words})else it})
+    }
+    suspend fun setDailyQuota(id:String,quota:Int)=change{data->
+        data.copy(daily=data.daily+(id to (data.daily[id] ?: WordbookDaily()).copy(quota=quota)))
+    }
+    /** Same-day generation is idempotent. A previous day's unfinished plan needs an explicit replacement. */
+    suspend fun startDaily(id:String,cards:List<VocabularyWordEntity>,now:Long,date:java.time.LocalDate,replacePrevious:Boolean=false)=change{data->
+        require(id!="personal" && id in WordbookCatalog.ids+data.books.map{it.id})
+        val config=data.daily[id] ?: WordbookDaily()
+        if(config.plan?.date==date.toString())data else {
+            check(config.plan==null || replacePrevious){"请先确认是否结束上一次新词计划"}
+            data.copy(daily=data.daily+(id to config.copy(plan=WordbookDaily.create(config.quota,entries(id),cards,now,date))))
+        }
+    }
+    suspend fun startQuiz(id:String,personal:List<VocabularyWordEntity>,count:Int,now:Long,replace:Boolean=false,onlyWords:Set<String>?=null,mode:WordQuizMode=WordQuizMode.MEANING)=change{data->
+        require(id in WordbookCatalog.ids+data.books.map{it.id})
+        val old=data.practice.run(id,mode)
+        check(old==null || old.complete || replace){"上次练习尚未结束，请先继续或确认换一组"}
+        val name=WordbookCatalog.names[id] ?: data.books.single{it.id==id}.name
+        val run=when(mode){
+            WordQuizMode.MEANING->MeaningQuizFactory.create(id,name,entries(id,personal),count,now,onlyWords)
+            WordQuizMode.SPELLING->SpellingQuizFactory.create(id,name,entries(id,personal),count,now,onlyWords)
+            WordQuizMode.DICTATION->DictationQuizFactory.create(id,name,entries(id,personal),count,now,onlyWords)
+        }
+        val history=(if(old!=null && old.answers.isNotEmpty())listOf(old)+data.practice.history else data.practice.history).take(20)
+        data.copy(practice=data.practice.copy(history=history).withRun(id,run))
+    }
+    private suspend fun changeQuiz(id:String,runId:String,mode:WordQuizMode,transform:(MeaningQuiz)->MeaningQuiz)=change{data->
+        val old=checkNotNull(data.practice.run(id,mode)){"练习已被移除"};check(old.id==runId){"练习已更换，请重新查看"}
+        data.copy(practice=data.practice.withRun(id,transform(old).validated()))
+    }
+    suspend fun answerQuiz(id:String,runId:String,revision:Int,index:Int,choice:Int,now:Long)=changeQuiz(id,runId,WordQuizMode.MEANING){it.answer(revision,index,choice,now)}
+    suspend fun answerSpelling(id:String,runId:String,revision:Int,index:Int,text:String,now:Long)=changeQuiz(id,runId,WordQuizMode.SPELLING){it.spell(revision,index,text,now)}
+    suspend fun noteDictationPlayback(id:String,runId:String,revision:Int,index:Int)=change{data->
+        val old=data.practice.dictation[id]
+        if(old?.id!=runId)data else data.copy(practice=data.practice.withRun(id,old.notePlayback(revision,index)))
+    }
+    suspend fun answerDictation(id:String,runId:String,revision:Int,index:Int,text:String,now:Long)=changeQuiz(id,runId,WordQuizMode.DICTATION){it.spell(revision,index,text,now)}
+    suspend fun nextQuiz(id:String,runId:String,revision:Int,mode:WordQuizMode=WordQuizMode.MEANING)=changeQuiz(id,runId,mode){it.next(revision)}
+    suspend fun undoQuiz(id:String,runId:String,revision:Int,mode:WordQuizMode=WordQuizMode.MEANING)=changeQuiz(id,runId,mode){it.undo(revision)}
     suspend fun restore(json:String)=change{WordbookBackup.decode(json)}
     fun export()=EloiseJson.instance.encodeToString(_state.value.data.also{check(_state.value.ready)})
 }
